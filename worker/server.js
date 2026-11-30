@@ -54,7 +54,7 @@ app.put("/upload/:ticket", async (req, res) => {
   const ticket = uploadTickets.get(req.params.ticket);
   if (!ticket || ticket.used || ticket.expiresAt < Date.now()) return res.status(401).json({ error: "Upload ticket is invalid, expired or already used." });
   const filename = String(req.query.filename || "");
-  if (!allowedDemo(filename) || filename.length > 255 || filename.includes("/") || filename.includes("\\\\")) {
+  if (!allowedDemo(filename) || filename.length > 255 || filename.includes("/") || filename.includes("\\")) {
     return res.status(415).json({ error: "Supported formats: .dem, .dem.gz, .dem.zst and .dem.bz2." });
   }
   if (!req.is("application/octet-stream")) return res.status(415).json({ error: "Upload must use application/octet-stream." });
