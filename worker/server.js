@@ -6,7 +6,7 @@ const path = require("node:path");
 const { pipeline } = require("node:stream/promises");
 const { Readable } = require("node:stream");
 const { spawn } = require("node:child_process");
-const { parseEvent } = require("@laihoe/demoparser2");
+const { parseEvent, parseHeader, parsePlayerInfo, listGameEvents } = require("@laihoe/demoparser2");
 
 const app = express();
 const upload = multer({ dest: os.tmpdir(), limits: { fileSize: 8 * 1024 * 1024 * 1024 } });
@@ -52,21 +52,71 @@ async function parseDemo(filePath, originalName, job) {
     job.status = "decompressing";
     demoPath = await decompress(filePath, originalName);
     job.status = "parsing";
-    const events = parseEvent(demoPath, "player_death",
-      ["attacker_name", "user_name", "weapon", "headshot"],
-      ["total_rounds_played"]);
-    const kills = Array.isArray(events) ? events.map((event, index) => ({
-      id: index + 1, tick: Number(event.tick ?? 0),
+    const header = parseHeader(demoPath);
+    const playersRaw = parsePlayerInfo(demoPath);
+    const gameEvents = listGameEvents(demoPath);
+    const events = parseEvent(
+      demoPath,
+      "player_death",
+      ["attacker_name", "user_name", "weapon", "headshot", "attacker_steamid", "user_steamid"],
+      ["total_rounds_played"]
+    );
+    const rows = Array.isArray(events) ? events : [];
+    const kills = rows.map((event, index) => ({
+      id: index + 1,
+      tick: Number(event.tick ?? 0),
       round: Number(event.total_rounds_played ?? 0) + 1,
       attacker: event.attacker_name || "Unknown",
+      attackerSteamId: event.attacker_steamid || null,
       victim: event.user_name || "Unknown",
-      weapon: event.weapon || "unknown", headshot: Boolean(event.headshot)
-    })) : [];
+      victimSteamId: event.user_steamid || null,
+      weapon: event.weapon || "unknown",
+      headshot: Boolean(event.headshot)
+    }));
+    const byRoundPlayer = new Map();
+    for (const kill of kills) {
+      if (!kill.attackerSteamId || kill.attacker === "Unknown") continue;
+      const key = kill.round + ":" + kill.attackerSteamId;
+      const item = byRoundPlayer.get(key) || { round: kill.round, attacker: kill.attacker, attackerSteamId: kill.attackerSteamId, kills: [] };
+      item.kills.push(kill);
+      byRoundPlayer.set(key, item);
+    }
+    const multikills = [...byRoundPlayer.values()]
+      .filter(item => item.kills.length >= 2)
+      .map(item => ({
+        round: item.round,
+        player: item.attacker,
+        playerSteamId: item.attackerSteamId,
+        count: item.kills.length,
+        type: item.kills.length >= 5 ? "ACE" : item.kills.length === 4 ? "QUAD_KILL" : item.kills.length === 3 ? "TRIPLE_KILL" : "DOUBLE_KILL",
+        ticks: item.kills.map(kill => kill.tick)
+      }));
+    const headshots = kills.filter(kill => kill.headshot).length;
     job.status = "completed";
     job.result = {
-      status: "parsed", source: originalName, killCount: kills.length, kills,
-      voice: { status: "not_implemented", message: "Voice extraction is not implemented; the source demo may not contain voice packets." },
-      playback: { status: "not_available", message: "This worker extracts event data only; it does not render a watchable match video." }
+      status: "parsed",
+      source: originalName,
+      match: {
+        map: header?.map_name || null,
+        server: header?.server_name || null,
+        demoVersion: header?.demo_version_name || null,
+        playerCount: Array.isArray(playersRaw) ? playersRaw.length : 0
+      },
+      players: Array.isArray(playersRaw) ? playersRaw : [],
+      killCount: kills.length,
+      headshotCount: headshots,
+      headshotRate: kills.length ? Math.round(headshots / kills.length * 1000) / 10 : 0,
+      multikills,
+      kills,
+      availableGameEvents: Array.isArray(gameEvents) ? gameEvents : [],
+      voice: {
+        status: "not_implemented",
+        message: "The current JavaScript binding does not expose voice packet extraction. Voice cannot be reconstructed if it was not recorded."
+      },
+      playback: {
+        status: "not_available",
+        message: "This worker extracts structured match events; POV playback and MP4 rendering are separate modules not yet deployed."
+      }
     };
   } catch (error) {
     console.error("Demo parse failed", error);
