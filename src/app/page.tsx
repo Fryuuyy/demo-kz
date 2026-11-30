@@ -86,6 +86,7 @@ export default function Home() {
   const [notice, setNotice] = useState("");
   const [success, setSuccess] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const abortRef = useRef<AbortController | null>(null);
   const t = translations[lang];
 
   const isSupported = (name: string) => /\.(dem|gz|zst|bz2)$/i.test(name);
@@ -116,19 +117,33 @@ export default function Home() {
     }
     setBusy(true);
     setProgress(0);
+    const controller = new AbortController();
+    abortRef.current = controller;
     try {
       const blob = await upload(file.name, file, {
         access: "private",
         handleUploadUrl: "/api/demo/upload",
-        onUploadProgress: (event) => setProgress(Math.round(event.percentage))
+        multipart: true,
+        abortSignal: controller.signal,
+        onUploadProgress: (event) => setProgress(Math.min(99, Math.round(event.percentage)))
       });
+      setProgress(100);
       setSuccess(true);
       setNotice(t.savedNoAnalysis + " " + blob.pathname);
     } catch (error) {
-      setNotice(error instanceof Error ? error.message : t.failed);
+      if (error instanceof Error && error.name === "AbortError") {
+        setNotice("Загрузка отменена.");
+      } else {
+        setNotice(error instanceof Error ? error.message : t.failed);
+      }
     } finally {
+      abortRef.current = null;
       setBusy(false);
     }
+  };
+
+  const cancelUpload = () => {
+    abortRef.current?.abort();
   };
 
   const resetModal = () => {
@@ -226,7 +241,7 @@ export default function Home() {
             {busy && <div className="uploadProgress"><div><span>{t.uploading}</span><b>{progress}%</b></div><div className="progressTrack"><i style={{width: progress + "%"}}/></div></div>}
             {notice && <div className={success ? "uploadNotice successNotice" : "uploadNotice"}>{success ? <Check size={18}/> : <CircleHelp size={18}/>}<span>{notice}</span></div>}
             <div className="sheetBottom">
-              <button className="cancelButton" onClick={closeModal} disabled={busy}>{t.cancel}</button>
+              <button className="cancelButton" onClick={busy ? cancelUpload : closeModal}>{busy ? "Остановить" : t.cancel}</button>
               <button className="confirmUpload" onClick={startUpload} disabled={busy || (tab === "file" && !file)}>{busy ? <LoaderCircle className="spin" size={19}/> : <Upload size={18}/>} {busy ? t.uploading : t.upload}</button>
             </div>
             <div className="privateHint"><ShieldCheck size={15}/><span>{t.storage} · {t.noPassword}</span></div>
