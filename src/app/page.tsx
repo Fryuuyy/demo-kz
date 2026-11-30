@@ -88,7 +88,7 @@ export default function Home() {
   const inputRef = useRef<HTMLInputElement>(null);
   const t = translations[lang];
 
-  const isSupported = (name: string) => /\.(dem|dem\.gz|dem\.zst|dem\.bz2)$/i.test(name);
+  const isSupported = (name: string) => /\.(dem|gz|zst|bz2)$/i.test(name);
 
   const chooseFile = (selected?: File) => {
     if (!selected) return;
@@ -208,7 +208,7 @@ export default function Home() {
             </div>
             {tab === "file" ? (
               <>
-                <input ref={inputRef} className="nativeFileInput" type="file" accept="*/*" onChange={(event) => chooseFile(event.target.files?.[0])}/>
+                <input ref={inputRef} className="nativeFileInput" type="file" onChange={(event) => chooseFile(event.target.files?.[0])}/>
                 <button className={"fileDropZone " + (file ? "hasFile" : "")} onClick={() => inputRef.current?.click()} disabled={busy}>
                   <span className="uploadGlyph"><Upload size={27}/></span>
                   <strong>{file ? file.name : t.choose}</strong>
