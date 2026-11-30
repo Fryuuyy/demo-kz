@@ -8,8 +8,7 @@
   },
   "dependencies": {
     "@laihoe/demoparser2": "^0.42.0",
-    "express": "^4.21.2",
-    "multer": "^1.4.5-lts.1"
+    "express": "^4.21.2"
   },
   "engines": {
     "node": ">=20"
