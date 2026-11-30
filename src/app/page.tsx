@@ -12,6 +12,9 @@ type Lang = "RU" | "KZ" | "EN";
 type MatchFilter = "all" | "faceit" | "premier" | "other";
 type UploadTab = "file" | "link";
 
+// iOS Files may hide custom extensions such as .dem/.zst when accept is restrictive.
+// Open the full document browser and validate the selected extension in JavaScript.
+
 const translations = {
   RU: {
     matches: "Матчи", analyzed: "матчей разобрано", refresh: "Обновить", upload: "Загрузить демо",
@@ -205,7 +208,7 @@ export default function Home() {
             </div>
             {tab === "file" ? (
               <>
-                <input ref={inputRef} className="nativeFileInput" type="file" accept=".dem,.gz,.zst,.bz2" onChange={(event) => chooseFile(event.target.files?.[0])}/>
+                <input ref={inputRef} className="nativeFileInput" type="file" accept="*/*" onChange={(event) => chooseFile(event.target.files?.[0])}/>
                 <button className={"fileDropZone " + (file ? "hasFile" : "")} onClick={() => inputRef.current?.click()} disabled={busy}>
                   <span className="uploadGlyph"><Upload size={27}/></span>
                   <strong>{file ? file.name : t.choose}</strong>
