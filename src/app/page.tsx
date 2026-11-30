@@ -159,9 +159,9 @@ export default function Home() {
       if (!ticketResponse.ok || !ticketData.ticket || !ticketData.uploadUrl) {
         throw new Error(ticketData.error || "Не удалось подготовить прямую загрузку.");
       }
-      await new Promise<void>((resolve, reject) => {
+      const uploadId = await new Promise<string>((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        xhr.open("PUT", ticketData.uploadUrl);
+        xhr.open("PUT", ticketData.uploadUrl + "?filename=" + encodeURIComponent(file.name));
         xhr.setRequestHeader("Content-Type", "application/octet-stream");
         xhr.upload.onprogress = (event) => {
           if (event.lengthComputable) setProgress(Math.min(99, Math.round(event.loaded / event.total * 100)));
@@ -170,8 +170,7 @@ export default function Home() {
           let result: { uploadId?: string; error?: string } = {};
           try { result = JSON.parse(xhr.responseText); } catch {}
           if (xhr.status >= 200 && xhr.status < 300 && result.uploadId) {
-            (window as Window & { __csdemoUploadId?: string }).__csdemoUploadId = result.uploadId;
-            resolve();
+            resolve(result.uploadId);
           } else reject(new Error(result.error || "Ошибка прямой загрузки: HTTP " + xhr.status));
         };
         xhr.onerror = () => reject(new Error("Соединение с сервером загрузки прервано."));
@@ -182,9 +181,6 @@ export default function Home() {
       setProgress(100);
       setSuccess(true);
       setNotice("Файл принят сервером. Запускаю анализ CS2-демо…");
-      const uploadId = (window as Window & { __csdemoUploadId?: string }).__csdemoUploadId;
-      delete (window as Window & { __csdemoUploadId?: string }).__csdemoUploadId;
-      if (!uploadId) throw new Error("Сервер не вернул идентификатор загруженного файла.");
       const analysisResponse = await fetch("/api/demo/analyze", {
         method: "POST", headers: { "content-type": "application/json" },
         body: JSON.stringify({ uploadId, filename: file.name })
