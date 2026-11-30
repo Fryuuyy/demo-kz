@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
-export const maxDuration = 15;
+export const maxDuration = 60;
 
 const workerUrl = process.env.DEMO_WORKER_URL;
 const workerSecret = process.env.DEMO_WORKER_SECRET;
@@ -11,7 +11,7 @@ export async function POST() {
   try {
     const response = await fetch(new URL("/upload-ticket", workerUrl), {
       method: "POST", headers: { "x-worker-secret": workerSecret },
-      signal: AbortSignal.timeout(10000), cache: "no-store"
+      signal: AbortSignal.timeout(55000), cache: "no-store"
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) return NextResponse.json({ error: data.error || "Could not create upload ticket." }, { status: response.status });
