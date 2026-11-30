@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { upload } from "@vercel/blob/client";
 import {
   Activity, Bell, Check, ChevronDown, ChevronRight, CircleHelp, Cloud,
   CloudUpload, Coins, FileArchive, FileUp, Filter, Layers3, Link2,
@@ -22,7 +21,7 @@ const translations = {
     premier: "Премьер", other: "Другие", emptyTitle: "Пока нет матчей",
     emptyText: "Загрузи демо CS2 — оно появится здесь после обработки.",
     sheetTitle: "Загрузить демо", choose: "Выберите .dem файл",
-    fileHelp: "Выберите файл .dem, .gz, .zst или .bz2. Большие файлы загружаются напрямую в приватное хранилище.",
+    fileHelp: "Выберите файл .dem, .gz, .zst или .bz2. Файл передаётся напрямую на сервер анализа, без Vercel Blob.",
     or: "ИЛИ", faceitLink: "Ссылка на демо Faceit", analyze: "Анализировать",
     linkHelp: "Вставь прямую ссылку на скачивание демо-файла (например, FACEIT CDN). Ссылка на страницу матча не подойдёт.",
     uploadFile: "Загрузить файл", uploading: "Загрузка…", done: "Файл загружен в приватное хранилище.",
@@ -40,7 +39,7 @@ const translations = {
     premier: "Премьер", other: "Басқа", emptyTitle: "Әзірге матчтар жоқ",
     emptyText: "CS2 демосын жүкте — өңдеуден кейін ол осында пайда болады.",
     sheetTitle: "Демо жүктеу", choose: ".dem файлын таңдаңыз",
-    fileHelp: ".dem, .gz, .zst немесе .bz2 файлын таңдаңыз. Үлкен файлдар жеке жабық қоймаға тікелей жіберіледі.",
+    fileHelp: ".dem, .gz, .zst немесе .bz2 файлын таңдаңыз. Файл Vercel Blob қолданбай, талдау серверіне тікелей жіберіледі.",
     or: "НЕМЕСЕ", faceitLink: "Faceit демо сілтемесі", analyze: "Талдау",
     linkHelp: "Демо файлының тікелей жүктеу сілтемесін енгізіңіз. Матч бетінің сілтемесі жарамайды.",
     uploadFile: "Файлды жүктеу", uploading: "Жүктелуде…", done: "Файл жабық қоймаға жүктелді.",
@@ -58,7 +57,7 @@ const translations = {
     premier: "Premier", other: "Other", emptyTitle: "No matches yet",
     emptyText: "Upload a CS2 demo and it will appear here after processing.",
     sheetTitle: "Upload demo", choose: "Choose a .dem file",
-    fileHelp: "Choose a .dem, .gz, .zst or .bz2 file. Large files upload directly to private storage.",
+    fileHelp: "Choose a .dem, .gz, .zst or .bz2 file. Files upload directly to the analysis server without Vercel Blob.",
     or: "OR", faceitLink: "Faceit demo link", analyze: "Analyze",
     linkHelp: "Paste a direct demo-file download URL (for example, FACEIT CDN). A match page URL will not work.",
     uploadFile: "Upload file", uploading: "Uploading…", done: "File uploaded to private storage.",
@@ -155,19 +154,40 @@ export default function Home() {
     const controller = new AbortController();
     abortRef.current = controller;
     try {
-      const blob = await upload(file.name, file, {
-        access: "private",
-        handleUploadUrl: "/api/demo/upload",
-        multipart: true,
-        abortSignal: controller.signal,
-        onUploadProgress: (event) => setProgress(Math.min(99, Math.round(event.percentage)))
+      const ticketResponse = await fetch("/api/demo/upload-ticket", { method: "POST", cache: "no-store" });
+      const ticketData = await ticketResponse.json().catch(() => ({}));
+      if (!ticketResponse.ok || !ticketData.ticket || !ticketData.uploadUrl) {
+        throw new Error(ticketData.error || "Не удалось подготовить прямую загрузку.");
+      }
+      await new Promise<void>((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open("PUT", ticketData.uploadUrl);
+        xhr.setRequestHeader("Content-Type", "application/octet-stream");
+        xhr.upload.onprogress = (event) => {
+          if (event.lengthComputable) setProgress(Math.min(99, Math.round(event.loaded / event.total * 100)));
+        };
+        xhr.onload = () => {
+          let result: { uploadId?: string; error?: string } = {};
+          try { result = JSON.parse(xhr.responseText); } catch {}
+          if (xhr.status >= 200 && xhr.status < 300 && result.uploadId) {
+            (window as Window & { __csdemoUploadId?: string }).__csdemoUploadId = result.uploadId;
+            resolve();
+          } else reject(new Error(result.error || "Ошибка прямой загрузки: HTTP " + xhr.status));
+        };
+        xhr.onerror = () => reject(new Error("Соединение с сервером загрузки прервано."));
+        xhr.onabort = () => reject(new DOMException("Загрузка отменена.", "AbortError"));
+        controller.signal.addEventListener("abort", () => xhr.abort(), { once: true });
+        xhr.send(file);
       });
       setProgress(100);
       setSuccess(true);
-      setNotice("Файл сохранён. Запускаю анализ CS2-демо…");
+      setNotice("Файл принят сервером. Запускаю анализ CS2-демо…");
+      const uploadId = (window as Window & { __csdemoUploadId?: string }).__csdemoUploadId;
+      delete (window as Window & { __csdemoUploadId?: string }).__csdemoUploadId;
+      if (!uploadId) throw new Error("Сервер не вернул идентификатор загруженного файла.");
       const analysisResponse = await fetch("/api/demo/analyze", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ pathname: blob.pathname, filename: file.name })
+        body: JSON.stringify({ uploadId, filename: file.name })
       });
       const analysisData = await analysisResponse.json().catch(() => ({}));
       if (!analysisResponse.ok) throw new Error("Файл сохранён, но анализ не запустился: " + (analysisData.error || analysisResponse.status));
