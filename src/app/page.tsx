@@ -1,39 +1,235 @@
 "use client";
+
 import { useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
-import { Upload, Link2, Film, AudioLines, ShieldCheck, ChevronRight, RotateCcw, CheckCircle2, AlertCircle, Languages } from "lucide-react";
+import {
+  Activity, Bell, Check, ChevronDown, ChevronRight, CircleHelp, Cloud,
+  CloudUpload, Coins, FileArchive, FileUp, Filter, Layers3, Link2,
+  LoaderCircle, RefreshCw, Search, ShieldCheck, Upload, X
+} from "lucide-react";
 
-type Mode = "match" | "direct";
 type Lang = "RU" | "KZ" | "EN";
-const copy = {
- RU: { eyebrow:"DEMO ANALYTICS PLATFORM", title1:"Твои лучшие моменты.",title2:"Без ручного поиска.",intro:"Загрузи демо матча, чтобы подготовить файл для анализа. Большие файлы передаются напрямую в приватное хранилище.",import:"Импорт демо",match:"FACEIT match",direct:"Direct demo URL",matchLabel:"Ссылка на матч FACEIT",directLabel:"Прямая ссылка на файл демо",choose:"Выбрать файл демо",formats:".dem · .dem.gz · .dem.zst · .dem.bz2",submit:"Подготовить анализ",reset:"Сбросить",hint:"Вставь прямую ссылку на файл демо или выбери локальный файл.",note:"Ссылка на страницу FACEIT не является прямой ссылкой на .dem. Если импорт по ссылке недоступен, скачай демо на FACEIT и загрузи файл вручную.",features:"Функции DEMO KZ",timeline:"Kill timeline",timelineDesc:"Убийства, хедшоты, opening kills, мультикиллы, clutch и ACE — после подключения анализатора.",clips:"Clip builder",clipsDesc:"Выбор моментов, обрезка, slow motion и монтаж ролика — после подключения рендерера.",pov:"Enemy POV & Voice",povDesc:"POV и голоса доступны только если соответствующие данные есть в исходной записи.",audio:"Audio mixer",audioDesc:"Раздельные дорожки и синхронизация — при наличии аудиоданных.",private:"Приватная загрузка",privateDesc:"Файл отправляется напрямую в закрытое хранилище, минуя лимит тела запроса Vercel Functions.",ready:"Файл загружен в приватное хранилище.",pending:"Файл сохранён. Анализатор демо пока не подключён — события и таймкоды не будут выдумываться.",working:"Загрузка файла…",urlPending:"Импорт по URL пока не подключён.",error:"Не удалось загрузить файл.",noFile:"Сначала выбери файл демо.",badFile:"Поддерживаются только .dem, .dem.gz, .dem.zst и .dem.bz2.",size:"Размер файла",progress:"Загрузка",uploading:"Загрузка напрямую в хранилище" },
- KZ: { eyebrow:"DEMO ANALYTICS PLATFORM",title1:"Сенің үздік сәттерің.",title2:"Қолмен іздеусіз.",intro:"Матч демосын талдауға дайындау үшін жүкте. Үлкен файлдар жеке жабық қоймаға тікелей жіберіледі.",import:"Демо импорттау",match:"FACEIT матчы",direct:"Тікелей демо URL",matchLabel:"FACEIT матч сілтемесі",directLabel:"Демо файлының тікелей сілтемесі",choose:"Демо файлын таңдау",formats:".dem · .dem.gz · .dem.zst · .dem.bz2",submit:"Талдауға дайындау",reset:"Тазарту",hint:"Демо файлына тікелей сілтемені енгіз немесе файлды таңда.",note:"FACEIT матч бетінің сілтемесі .dem файлына тікелей сілтеме емес. Қолмен жүктеу қажет болуы мүмкін.",features:"DEMO KZ мүмкіндіктері",timeline:"Kill timeline",timelineDesc:"Kill, headshot, opening kill, мультикилл, clutch және ACE — талдау модулі қосылғаннан кейін.",clips:"Clip builder",clipsDesc:"Кадрларды таңдау, кесу, slow motion және ролик құрастыру — рендер қосылғаннан кейін.",pov:"Enemy POV & Voice",povDesc:"POV пен дауыс тек бастапқы жазбада бар болса қолжетімді.",audio:"Audio mixer",audioDesc:"Аудио жолдары бастапқы деректер болған жағдайда синхрондалады.",private:"Жабық жүктеу",privateDesc:"Файл Vercel Functions сұрау лимитін айналып өтіп, жабық қоймаға тікелей жіберіледі.",ready:"Файл жабық қоймаға жүктелді.",pending:"Файл сақталды. Демо анализаторы әлі қосылмаған — оқиғалар ойдан жасалмайды.",working:"Файл жүктелуде…",urlPending:"URL арқылы импорт әлі қосылмаған.",error:"Файлды жүктеу мүмкін болмады.",noFile:"Алдымен демо файлын таңда.",badFile:"Тек .dem, .dem.gz, .dem.zst және .dem.bz2 қолдау көрсетіледі.",size:"Файл өлшемі",progress:"Жүктелу",uploading:"Қоймаға тікелей жүктеу" },
- EN: { eyebrow:"DEMO ANALYTICS PLATFORM",title1:"Your best moments.",title2:"No manual searching.",intro:"Upload a match demo to prepare it for analysis. Large files are transferred directly to private storage.",import:"Import demo",match:"FACEIT match",direct:"Direct demo URL",matchLabel:"FACEIT match link",directLabel:"Direct demo file URL",choose:"Choose demo file",formats:".dem · .dem.gz · .dem.zst · .dem.bz2",submit:"Prepare analysis",reset:"Reset",hint:"Paste a direct demo file URL or choose a local file.",note:"A FACEIT match page is not a direct .dem file URL. Download the demo and upload it manually if needed.",features:"DEMO KZ features",timeline:"Kill timeline",timelineDesc:"Kills, headshots, opening kills, multikills, clutch and ACE — after the analyzer is connected.",clips:"Clip builder",clipsDesc:"Select moments, trim, slow motion and render — after the renderer is connected.",pov:"Enemy POV & Voice",povDesc:"POV and voice are available only if present in the source recording.",audio:"Audio mixer",audioDesc:"Separate tracks and sync require source audio data.",private:"Private upload",privateDesc:"Files upload directly to private storage, bypassing the Vercel Functions request body limit.",ready:"File uploaded to private storage.",pending:"File stored. The demo analyzer is not connected yet — no events or timestamps will be fabricated.",working:"Uploading file…",urlPending:"URL import is not connected yet.",error:"File upload failed.",noFile:"Choose a demo file first.",badFile:"Only .dem, .dem.gz, .dem.zst and .dem.bz2 are supported.",size:"File size",progress:"Progress",uploading:"Uploading directly to storage" }
+type MatchFilter = "all" | "faceit" | "premier" | "other";
+type UploadTab = "file" | "link";
+
+const translations = {
+  RU: {
+    matches: "Матчи", analyzed: "матчей разобрано", refresh: "Обновить", upload: "Загрузить демо",
+    all: "Все", uploaded: "Загруженные", notUploaded: "Не загружены", faceit: "Faceit",
+    premier: "Премьер", other: "Другие", emptyTitle: "Пока нет матчей",
+    emptyText: "Загрузи демо CS2 — оно появится здесь после обработки.",
+    sheetTitle: "Загрузить демо", choose: "Выберите .dem файл",
+    fileHelp: "Выберите файл .dem, .gz, .zst или .bz2. Большие файлы загружаются напрямую в приватное хранилище.",
+    or: "ИЛИ", faceitLink: "Ссылка на демо Faceit", analyze: "Анализировать",
+    linkHelp: "Вставь прямую ссылку на скачивание демо-файла (например, FACEIT CDN). Ссылка на страницу матча не подойдёт.",
+    uploadFile: "Загрузить файл", uploading: "Загрузка…", done: "Файл загружен в приватное хранилище.",
+    savedNoAnalysis: "Файл сохранён. Анализатор CS2-демо ещё подключается — результаты матча пока не рассчитываются.",
+    urlNotReady: "Импорт по ссылке пока не подключён. Используй загрузку файла.",
+    invalid: "Поддерживаются .dem, .dem.gz, .dem.zst и .dem.bz2.",
+    noFile: "Сначала выбери файл.", failed: "Не удалось загрузить файл.",
+    cancel: "Отмена", close: "Закрыть", storage: "Приватное хранилище",
+    status: "Все матчи", search: "Поиск матчей", noPassword: "Не загружай архивы с паролем.",
+    footer: "CSDEMO · COUNTER-STRIKE DEMO LIBRARY"
+  },
+  KZ: {
+    matches: "Матчтар", analyzed: "талданған матч", refresh: "Жаңарту", upload: "Демо жүктеу",
+    all: "Барлығы", uploaded: "Жүктелген", notUploaded: "Жүктелмеген", faceit: "Faceit",
+    premier: "Премьер", other: "Басқа", emptyTitle: "Әзірге матчтар жоқ",
+    emptyText: "CS2 демосын жүкте — өңдеуден кейін ол осында пайда болады.",
+    sheetTitle: "Демо жүктеу", choose: ".dem файлын таңдаңыз",
+    fileHelp: ".dem, .gz, .zst немесе .bz2 файлын таңдаңыз. Үлкен файлдар жеке жабық қоймаға тікелей жіберіледі.",
+    or: "НЕМЕСЕ", faceitLink: "Faceit демо сілтемесі", analyze: "Талдау",
+    linkHelp: "Демо файлының тікелей жүктеу сілтемесін енгізіңіз. Матч бетінің сілтемесі жарамайды.",
+    uploadFile: "Файлды жүктеу", uploading: "Жүктелуде…", done: "Файл жабық қоймаға жүктелді.",
+    savedNoAnalysis: "Файл сақталды. CS2 демо анализаторы әлі қосылуда — матч нәтижелері есептелмейді.",
+    urlNotReady: "Сілтеме арқылы импорт әлі қосылмаған. Файлды жүктеңіз.",
+    invalid: "Тек .dem, .dem.gz, .dem.zst және .dem.bz2 форматтары қолдау көрсетіледі.",
+    noFile: "Алдымен файл таңдаңыз.", failed: "Файлды жүктеу мүмкін болмады.",
+    cancel: "Болдырмау", close: "Жабу", storage: "Жабық қойма",
+    status: "Барлық матчтар", search: "Матчтарды іздеу", noPassword: "Құпиясөзбен қорғалған архивтерді жүктемеңіз.",
+    footer: "CSDEMO · COUNTER-STRIKE DEMO LIBRARY"
+  },
+  EN: {
+    matches: "Matches", analyzed: "matches analyzed", refresh: "Refresh", upload: "Upload demo",
+    all: "All", uploaded: "Uploaded", notUploaded: "Not uploaded", faceit: "Faceit",
+    premier: "Premier", other: "Other", emptyTitle: "No matches yet",
+    emptyText: "Upload a CS2 demo and it will appear here after processing.",
+    sheetTitle: "Upload demo", choose: "Choose a .dem file",
+    fileHelp: "Choose a .dem, .gz, .zst or .bz2 file. Large files upload directly to private storage.",
+    or: "OR", faceitLink: "Faceit demo link", analyze: "Analyze",
+    linkHelp: "Paste a direct demo-file download URL (for example, FACEIT CDN). A match page URL will not work.",
+    uploadFile: "Upload file", uploading: "Uploading…", done: "File uploaded to private storage.",
+    savedNoAnalysis: "File saved. The CS2 demo analyzer is not connected yet, so match results are not calculated.",
+    urlNotReady: "URL import is not connected yet. Please upload the file instead.",
+    invalid: "Supported formats: .dem, .dem.gz, .dem.zst and .dem.bz2.",
+    noFile: "Choose a file first.", failed: "File upload failed.",
+    cancel: "Cancel", close: "Close", storage: "Private storage",
+    status: "All matches", search: "Search matches", noPassword: "Do not upload password-protected archives.",
+    footer: "CSDEMO · COUNTER-STRIKE DEMO LIBRARY"
+  }
 };
-export default function Home(){
- const [mode,setMode]=useState<Mode>("match"),[url,setUrl]=useState(""),[file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[progress,setProgress]=useState(0),[lang,setLang]=useState<Lang>("RU"),[stored,setStored]=useState(false);
- const input=useRef<HTMLInputElement>(null); const t=copy[lang];
- const valid=(name:string)=>/\.(dem|dem\.gz|dem\.zst|dem\.bz2)$/i.test(name);
- const choose=(f?:File)=>{if(!f)return;if(!valid(f.name)){setFile(null);setMessage(t.badFile);return;}setFile(f);setMessage("");setStored(false);};
- const submit=async()=>{setMessage("");if(mode==="direct"){setMessage(t.urlPending);return;}if(!file){setMessage(t.noFile);return;}setBusy(true);setProgress(0);try{const blob=await upload(file.name,file,{access:"private",handleUploadUrl:"/api/demo/upload",onUploadProgress(p){setProgress(Math.round(p.percentage));}});setStored(true);setMessage(t.pending+" "+blob.pathname);}catch(e){setMessage(e instanceof Error?e.message:t.error);}finally{setBusy(false);}};
- const reset=()=>{setFile(null);setUrl("");setMessage("");setProgress(0);setStored(false);if(input.current)input.current.value="";};
- const size=(n:number)=>n<1024**3?(n/1024**2).toFixed(1)+" MB":(n/1024**3).toFixed(2)+" GB";
- return <main className="shell">
-  <header className="top"><div className="brand"><span className="mark">DK</span><span>DEMO KZ <i>///</i> CS2 HIGHLIGHTS</span></div><div className="topright"><span>CS2 · FACEIT</span><button className="lang" onClick={()=>setLang(lang==="RU"?"KZ":lang==="KZ"?"EN":"RU")}><Languages size={14}/>{lang}</button></div></header>
-  <section className="hero"><div className="eyebrow">{t.eyebrow}</div><h1>{t.title1}<br/><em>{t.title2}</em></h1><p>{t.intro}</p><div className="status"><span className="dot"/> PRIVATE STORAGE · READY</div></section>
-  <section className="grid">
-   <div className="panel import"><div className="sectionTitle">{t.import}</div><div className="tabs"><button className={mode==="match"?"active":""} onClick={()=>setMode("match")}><Link2 size={16}/>{t.match}</button><button className={mode==="direct"?"active":""} onClick={()=>setMode("direct")}>{t.direct}</button></div>
-   <label className="fieldLabel">{mode==="match"?t.matchLabel:t.directLabel}</label><input className="url" value={url} onChange={e=>setUrl(e.target.value)} placeholder={mode==="match"?"https://www.faceit.com/en/cs2/room/...":"https://example.com/match.dem.gz"} />
-   <input ref={input} className="hidden" type="file" accept=".dem,.gz,.zst,.bz2" onChange={e=>choose(e.target.files?.[0])}/>
-   <button className={"drop "+(file?"selected":"")} onClick={()=>input.current?.click()} disabled={busy}><Upload size={28}/><strong>{file?file.name:t.choose}</strong><span>{file? t.size+": "+size(file.size):t.formats}</span><small>{t.uploading}</small></button>
-   {busy&&<div className="progress"><div className="progressLabel"><span>{t.progress}</span><b>{progress}%</b></div><div className="track"><div style={{width:progress+"%"}}/></div></div>}
-   <button className="primary" onClick={submit} disabled={busy}>{busy?t.working:t.submit}<ChevronRight size={20}/></button><button className="secondary" onClick={reset} disabled={busy}><RotateCcw size={17}/>{t.reset}</button>
-   {message&&<div className={"notice "+(stored?"ok":"")}><span>{stored?<CheckCircle2 size={18}/>:<AlertCircle size={18}/>}</span><p>{message}</p></div>}
-   <p className="footnote">{mode==="match"?t.note:t.hint}</p>
-   </div>
-   <div className="panel features"><div className="sectionTitle">{t.features}</div><Feature icon={<Film/>} title={t.timeline} desc={t.timelineDesc}/><Feature icon={<Film/>} title={t.clips} desc={t.clipsDesc}/><Feature icon={<ShieldCheck/>} title={t.pov} desc={t.povDesc}/><Feature icon={<AudioLines/>} title={t.audio} desc={t.audioDesc}/><div className="privacy"><ShieldCheck/><div><b>{t.private}</b><p>{t.privateDesc}</p></div></div></div>
-  </section>
-  <footer>DEMO KZ <span>·</span> CS2 DEMO WORKSPACE <span>·</span> NO FACEIT ACCOUNT REQUIRED</footer>
- </main>;
+
+const filters: MatchFilter[] = ["all", "faceit", "premier", "other"];
+
+export default function Home() {
+  const [lang, setLang] = useState<Lang>("RU");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [tab, setTab] = useState<UploadTab>("file");
+  const [filter, setFilter] = useState<MatchFilter>("all");
+  const [file, setFile] = useState<File | null>(null);
+  const [url, setUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [notice, setNotice] = useState("");
+  const [success, setSuccess] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const t = translations[lang];
+
+  const isSupported = (name: string) => /\.(dem|dem\.gz|dem\.zst|dem\.bz2)$/i.test(name);
+
+  const chooseFile = (selected?: File) => {
+    if (!selected) return;
+    if (!isSupported(selected.name)) {
+      setFile(null);
+      setNotice(t.invalid);
+      setSuccess(false);
+      return;
+    }
+    setFile(selected);
+    setNotice("");
+    setSuccess(false);
+  };
+
+  const startUpload = async () => {
+    setNotice("");
+    setSuccess(false);
+    if (tab === "link") {
+      setNotice(t.urlNotReady);
+      return;
+    }
+    if (!file) {
+      setNotice(t.noFile);
+      return;
+    }
+    setBusy(true);
+    setProgress(0);
+    try {
+      const blob = await upload(file.name, file, {
+        access: "private",
+        handleUploadUrl: "/api/demo/upload",
+        onUploadProgress: (event) => setProgress(Math.round(event.percentage))
+      });
+      setSuccess(true);
+      setNotice(t.savedNoAnalysis + " " + blob.pathname);
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : t.failed);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const resetModal = () => {
+    setFile(null);
+    setUrl("");
+    setNotice("");
+    setProgress(0);
+    setSuccess(false);
+    if (inputRef.current) inputRef.current.value = "";
+  };
+
+  const closeModal = () => {
+    if (busy) return;
+    setModalOpen(false);
+    resetModal();
+  };
+
+  const formatSize = (bytes: number) => bytes >= 1024 ** 3
+    ? (bytes / 1024 ** 3).toFixed(2) + " GB"
+    : (bytes / 1024 ** 2).toFixed(1) + " MB";
+
+  const labelFor = (item: MatchFilter) => item === "all" ? t.all : item === "faceit" ? t.faceit : item === "premier" ? t.premier : t.other;
+
+  return (
+    <main className="appShell">
+      <header className="appHeader">
+        <div className="headerBrand">
+          <div className="brandIcon"><Activity size={21} strokeWidth={2.8} /></div>
+          <span>CSDEMO</span>
+        </div>
+        <div className="headerActions">
+          <button className="iconAction notification" aria-label="Notifications"><Bell size={21}/><i/></button>
+          <button className="coinPill" aria-label="Credits"><Coins size={20}/><b>—</b></button>
+          <button className="languageButton" onClick={() => setLang(lang === "RU" ? "KZ" : lang === "KZ" ? "EN" : "RU")}>{lang}<ChevronDown size={14}/></button>
+        </div>
+      </header>
+
+      <section className="matchesHead">
+        <div>
+          <div className="pageTitle"><Activity size={24}/><h1>{t.matches}</h1></div>
+          <p className="matchCount">0 {t.analyzed}</p>
+        </div>
+        <div className="headButtons">
+          <button className="refreshButton" onClick={() => setNotice("")}><RefreshCw size={18}/>{t.refresh}</button>
+          <button className="uploadButton" onClick={() => setModalOpen(true)}><Upload size={18}/>{t.upload}</button>
+        </div>
+      </section>
+
+      <section className="statsBar" aria-label="Match status">
+        <div className="statItem activeStat"><Layers3/><b>0</b><span>{t.all}</span></div>
+        <div className="statItem"><Cloud/><b className="greenCount">0</b><span>{t.uploaded}</span></div>
+        <div className="statItem"><CloudUpload/><b>0</b><span>{t.notUploaded}</span></div>
+      </section>
+
+      <nav className="filterBar" aria-label="Match filters">
+        {filters.map((item) => <button key={item} className={filter === item ? "filterChip selectedFilter" : "filterChip"} onClick={() => setFilter(item)}>{labelFor(item)} <small>0</small></button>)}
+      </nav>
+
+      <section className="emptyMatches">
+        <div className="emptyIcon"><FileArchive size={34}/></div>
+        <h2>{t.emptyTitle}</h2>
+        <p>{t.emptyText}</p>
+        <button className="emptyUpload" onClick={() => setModalOpen(true)}><FileUp size={17}/>{t.upload}</button>
+      </section>
+
+      <footer className="appFooter">{t.footer}</footer>
+
+      {modalOpen && (
+        <div className="modalBackdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) closeModal(); }}>
+          <section className="uploadSheet" role="dialog" aria-modal="true" aria-labelledby="upload-title">
+            <div className="sheetHandle"/>
+            <button className="sheetClose" onClick={closeModal} aria-label={t.close}><X size={20}/></button>
+            <h2 id="upload-title">{t.sheetTitle}</h2>
+            <div className="uploadTabs">
+              <button className={tab === "file" ? "activeUploadTab" : ""} onClick={() => setTab("file")}><FileUp size={16}/>{t.uploadFile}</button>
+              <button className={tab === "link" ? "activeUploadTab" : ""} onClick={() => setTab("link")}><Link2 size={16}/>URL</button>
+            </div>
+            {tab === "file" ? (
+              <>
+                <input ref={inputRef} className="nativeFileInput" type="file" accept=".dem,.gz,.zst,.bz2" onChange={(event) => chooseFile(event.target.files?.[0])}/>
+                <button className={"fileDropZone " + (file ? "hasFile" : "")} onClick={() => inputRef.current?.click()} disabled={busy}>
+                  <span className="uploadGlyph"><Upload size={27}/></span>
+                  <strong>{file ? file.name : t.choose}</strong>
+                  {file && <small>{formatSize(file.size)}</small>}
+                </button>
+                <p className="uploadDescription">{t.fileHelp}</p>
+              </>
+            ) : (
+              <div className="linkPanel">
+                <label htmlFor="demo-url">{t.faceitLink}</label>
+                <div className="urlRow"><input id="demo-url" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://...faceit-cdn..." /><button onClick={() => setNotice(t.urlNotReady)} disabled={!url.trim()}>{t.analyze}</button></div>
+                <p>{t.linkHelp}</p>
+              </div>
+            )}
+            {busy && <div className="uploadProgress"><div><span>{t.uploading}</span><b>{progress}%</b></div><div className="progressTrack"><i style={{width: progress + "%"}}/></div></div>}
+            {notice && <div className={success ? "uploadNotice successNotice" : "uploadNotice"}>{success ? <Check size={18}/> : <CircleHelp size={18}/>}<span>{notice}</span></div>}
+            <div className="sheetBottom">
+              <button className="cancelButton" onClick={closeModal} disabled={busy}>{t.cancel}</button>
+              <button className="confirmUpload" onClick={startUpload} disabled={busy || (tab === "file" && !file)}>{busy ? <LoaderCircle className="spin" size={19}/> : <Upload size={18}/>} {busy ? t.uploading : t.upload}</button>
+            </div>
+            <div className="privateHint"><ShieldCheck size={15}/><span>{t.storage} · {t.noPassword}</span></div>
+          </section>
+        </div>
+      )}
+    </main>
+  );
 }
-function Feature({icon,title,desc}:{icon:React.ReactNode,title:string,desc:string}){return <div className="feature"><div className="featureIcon">{icon}</div><div><b>{title}</b><p>{desc}</p></div></div>}
