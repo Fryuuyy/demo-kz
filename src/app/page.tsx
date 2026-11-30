@@ -13,7 +13,7 @@ const copy = {
 export default function Home(){
  const [mode,setMode]=useState<Mode>("match"),[url,setUrl]=useState(""),[file,setFile]=useState<File|null>(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(""),[progress,setProgress]=useState(0),[lang,setLang]=useState<Lang>("RU"),[stored,setStored]=useState(false);
  const input=useRef<HTMLInputElement>(null); const t=copy[lang];
- const valid=(name:string)=>/\\.(dem|dem\\.gz|dem\\.zst|dem\\.bz2)$/i.test(name);
+ const valid=(name:string)=>/\.(dem|dem\.gz|dem\.zst|dem\.bz2)$/i.test(name);
  const choose=(f?:File)=>{if(!f)return;if(!valid(f.name)){setFile(null);setMessage(t.badFile);return;}setFile(f);setMessage("");setStored(false);};
  const submit=async()=>{setMessage("");if(mode==="direct"){setMessage(t.urlPending);return;}if(!file){setMessage(t.noFile);return;}setBusy(true);setProgress(0);try{const blob=await upload(file.name,file,{access:"private",handleUploadUrl:"/api/demo/upload",addRandomSuffix:true,onUploadProgress(p){setProgress(Math.round(p.percentage));}});setStored(true);setMessage(t.pending+" "+blob.pathname);}catch(e){setMessage(e instanceof Error?e.message:t.error);}finally{setBusy(false);}};
  const reset=()=>{setFile(null);setUrl("");setMessage("");setProgress(0);setStored(false);if(input.current)input.current.value="";};
