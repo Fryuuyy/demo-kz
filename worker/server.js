@@ -3,20 +3,22 @@ const multer = require("multer");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { execFile } = require("node:child_process");
-const { promisify } = require("node:util");
+const { pipeline } = require("node:stream/promises");
+const { Readable } = require("node:stream");
+const { spawn } = require("node:child_process");
 const { parseEvent } = require("@laihoe/demoparser2");
 
-const execFileAsync = promisify(execFile);
 const app = express();
 const upload = multer({ dest: os.tmpdir(), limits: { fileSize: 8 * 1024 * 1024 * 1024 } });
+app.use(express.json({ limit: "32kb" }));
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.WORKER_SECRET;
+const jobs = new Map();
 
 app.get("/health", (_req, res) => res.json({
   ok: true, service: "csdemo-analysis-worker", parser: "demoparser2",
-  compressedInput: ["dem", "dem.gz", "dem.zst", "dem.bz2"],
-  voiceExtraction: "not_configured", videoRendering: "not_configured"
+  supported: [".dem", ".dem.gz", ".dem.zst", ".dem.bz2"],
+  voiceExtraction: "not_implemented", videoRendering: "not_implemented"
 }));
 
 async function decompress(input, originalName) {
@@ -29,15 +31,14 @@ async function decompress(input, originalName) {
   else if (lower.endsWith(".dem.bz2")) { command = "bzip2"; args = ["-dc", input]; }
   else throw new Error("Unsupported demo extension. Expected .dem, .dem.gz, .dem.zst or .dem.bz2.");
   try {
+    const child = spawn(command, args);
     const out = fs.createWriteStream(output);
-    await new Promise((resolve, reject) => {
-      const child = require("node:child_process").spawn(command, args);
-      child.stdout.pipe(out);
-      child.stderr.on("data", () => {});
+    child.stderr.on("data", chunk => console.error(command, String(chunk)));
+    const close = new Promise((resolve, reject) => {
       child.on("error", reject);
       child.on("close", code => code === 0 ? resolve() : reject(new Error(command + " decompression failed with exit code " + code)));
-      out.on("error", reject);
     });
+    await Promise.all([pipeline(child.stdout, out), close]);
     return output;
   } catch (error) {
     fs.promises.unlink(output).catch(() => {});
@@ -45,16 +46,12 @@ async function decompress(input, originalName) {
   }
 }
 
-app.post("/analyze", (req, res, next) => {
-  if (!secret || req.get("x-worker-secret") !== secret) return res.status(401).json({ error: "Unauthorized" });
-  next();
-}, upload.single("demo"), async (req, res) => {
-  if (!req.file) return res.status(400).json({ error: "Missing multipart field: demo" });
-  const sourcePath = req.file.path;
-  let demoPath = sourcePath;
+async function parseDemo(filePath, originalName, job) {
+  let demoPath = filePath;
   try {
-    const originalName = req.file.originalname || "uploaded.dem";
-    demoPath = await decompress(sourcePath, originalName);
+    job.status = "decompressing";
+    demoPath = await decompress(filePath, originalName);
+    job.status = "parsing";
     const events = parseEvent(demoPath, "player_death",
       ["attacker_name", "user_name", "weapon", "headshot"],
       ["total_rounds_played"]);
@@ -65,18 +62,60 @@ app.post("/analyze", (req, res, next) => {
       victim: event.user_name || "Unknown",
       weapon: event.weapon || "unknown", headshot: Boolean(event.headshot)
     })) : [];
-    return res.json({
+    job.status = "completed";
+    job.result = {
       status: "parsed", source: originalName, killCount: kills.length, kills,
-      voice: { status: "not_checked", message: "Voice extraction is not implemented. The demo may not contain voice packets." },
-      clips: { status: "not_rendered", message: "MP4 rendering is not implemented in this worker." }
-    });
+      voice: { status: "not_implemented", message: "Voice extraction is not implemented; the source demo may not contain voice packets." },
+      playback: { status: "not_available", message: "This worker extracts event data only; it does not render a watchable match video." }
+    };
   } catch (error) {
     console.error("Demo parse failed", error);
-    return res.status(422).json({ status: "parse_failed", error: error instanceof Error ? error.message : "Unknown parser error" });
+    job.status = "failed";
+    job.error = error instanceof Error ? error.message : "Unknown parser error";
   } finally {
-    fs.promises.unlink(sourcePath).catch(() => {});
-    if (demoPath !== sourcePath) fs.promises.unlink(demoPath).catch(() => {});
+    fs.promises.unlink(filePath).catch(() => {});
+    if (demoPath !== filePath) fs.promises.unlink(demoPath).catch(() => {});
   }
+}
+
+app.post("/analyze", (req, res, next) => {
+  if (!secret || req.get("x-worker-secret") !== secret) return res.status(401).json({ error: "Unauthorized" });
+  next();
+}, async (req, res) => {
+  const { signedUrl, filename } = req.body || {};
+  if (typeof signedUrl !== "string" || typeof filename !== "string") {
+    return res.status(400).json({ error: "signedUrl and filename are required" });
+  }
+  let parsed;
+  try { parsed = new URL(signedUrl); } catch { return res.status(400).json({ error: "Invalid signed URL" }); }
+  if (parsed.protocol !== "https:" || !parsed.hostname.endsWith(".private.blob.vercel-storage.com")) {
+    return res.status(400).json({ error: "Only Vercel private Blob signed URLs are accepted" });
+  }
+  if (!/\.dem(\.gz|\.zst|\.bz2)?$/i.test(filename)) {
+    return res.status(415).json({ error: "Unsupported demo extension" });
+  }
+  const jobId = require("node:crypto").randomUUID();
+  const filePath = path.join(os.tmpdir(), "csdemo-" + jobId + ".upload");
+  const job = { id: jobId, status: "downloading", createdAt: new Date().toISOString() };
+  jobs.set(jobId, job);
+  res.status(202).json({ jobId, status: job.status });
+  try {
+    const response = await fetch(signedUrl);
+    if (!response.ok || !response.body) throw new Error("Private Blob download failed: HTTP " + response.status);
+    await pipeline(Readable.fromWeb(response.body), fs.createWriteStream(filePath));
+    parseDemo(filePath, filename, job);
+  } catch (error) {
+    fs.promises.unlink(filePath).catch(() => {});
+    job.status = "failed";
+    job.error = error instanceof Error ? error.message : "Download failed";
+  }
+});
+
+app.get("/jobs/:id", (req, res) => {
+  if (!secret || req.get("x-worker-secret") !== secret) return res.status(401).json({ error: "Unauthorized" });
+  const job = jobs.get(req.params.id);
+  if (!job) return res.status(404).json({ error: "Job not found or expired" });
+  res.json(job);
 });
 
 app.listen(port, "0.0.0.0", () => console.log("CSDEMO worker listening on " + port));
