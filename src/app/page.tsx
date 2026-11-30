@@ -123,7 +123,7 @@ export default function Home() {
     return () => { stopped = true; if (timer) clearTimeout(timer); };
   }, [analysisJobId]);
 
-  const isSupported = (name: string) => /\.(dem|gz|zst|bz2)$/i.test(name);
+  const isSupported = (name: string) => /\.dem(\.gz|\.zst|\.bz2)?$/i.test(name);
 
   const chooseFile = (selected?: File) => {
     if (!selected) return;
