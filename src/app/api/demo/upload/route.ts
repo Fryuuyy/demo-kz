@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
         };
       },
       onUploadCompleted: async ({ blob }) => {
-        console.info("Demo upload completed", { pathname: blob.pathname, size: blob.size });
+        console.info("Demo upload completed", { pathname: blob.pathname });
       }
     });
     return Response.json(result);
