@@ -15,7 +15,7 @@ export default function Home(){
  const input=useRef<HTMLInputElement>(null); const t=copy[lang];
  const valid=(name:string)=>/\.(dem|dem\.gz|dem\.zst|dem\.bz2)$/i.test(name);
  const choose=(f?:File)=>{if(!f)return;if(!valid(f.name)){setFile(null);setMessage(t.badFile);return;}setFile(f);setMessage("");setStored(false);};
- const submit=async()=>{setMessage("");if(mode==="direct"){setMessage(t.urlPending);return;}if(!file){setMessage(t.noFile);return;}setBusy(true);setProgress(0);try{const blob=await upload(file.name,file,{access:"private",handleUploadUrl:"/api/demo/upload",addRandomSuffix:true,onUploadProgress(p){setProgress(Math.round(p.percentage));}});setStored(true);setMessage(t.pending+" "+blob.pathname);}catch(e){setMessage(e instanceof Error?e.message:t.error);}finally{setBusy(false);}};
+ const submit=async()=>{setMessage("");if(mode==="direct"){setMessage(t.urlPending);return;}if(!file){setMessage(t.noFile);return;}setBusy(true);setProgress(0);try{const blob=await upload(file.name,file,{access:"private",handleUploadUrl:"/api/demo/upload",onUploadProgress(p){setProgress(Math.round(p.percentage));}});setStored(true);setMessage(t.pending+" "+blob.pathname);}catch(e){setMessage(e instanceof Error?e.message:t.error);}finally{setBusy(false);}};
  const reset=()=>{setFile(null);setUrl("");setMessage("");setProgress(0);setStored(false);if(input.current)input.current.value="";};
  const size=(n:number)=>n<1024**3?(n/1024**2).toFixed(1)+" MB":(n/1024**3).toFixed(2)+" GB";
  return <main className="shell">
