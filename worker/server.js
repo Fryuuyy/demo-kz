@@ -1,5 +1,4 @@
 const express = require("express");
-const multer = require("multer");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
@@ -9,11 +8,20 @@ const { spawn } = require("node:child_process");
 const { parseEvent, parseHeader, parsePlayerInfo, listGameEvents } = require("@laihoe/demoparser2");
 
 const app = express();
-const upload = multer({ dest: os.tmpdir(), limits: { fileSize: 8 * 1024 * 1024 * 1024 } });
 app.use(express.json({ limit: "32kb" }));
 const port = Number(process.env.PORT || 10000);
 const secret = process.env.WORKER_SECRET;
 const jobs = new Map();
+const JOB_TTL_MS = 6 * 60 * 60 * 1000;
+const MAX_IN_MEMORY_JOBS = 100;
+function pruneJobs() {
+  const now = Date.now();
+  for (const [id, job] of jobs) {
+    if (now - Date.parse(job.createdAt) > JOB_TTL_MS) jobs.delete(id);
+  }
+  while (jobs.size > MAX_IN_MEMORY_JOBS) jobs.delete(jobs.keys().next().value);
+}
+setInterval(pruneJobs, 10 * 60 * 1000).unref();
 
 app.get("/health", (_req, res) => res.json({
   ok: true, service: "csdemo-analysis-worker", parser: "demoparser2",
@@ -144,6 +152,7 @@ app.post("/analyze", (req, res, next) => {
   if (!/\.dem(\.gz|\.zst|\.bz2)?$/i.test(filename)) {
     return res.status(415).json({ error: "Unsupported demo extension" });
   }
+  pruneJobs();
   const jobId = require("node:crypto").randomUUID();
   const filePath = path.join(os.tmpdir(), "csdemo-" + jobId + ".upload");
   const job = { id: jobId, status: "downloading", createdAt: new Date().toISOString() };
