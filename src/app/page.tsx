@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { upload } from "@vercel/blob/client";
 import {
   Activity, Bell, Check, ChevronDown, ChevronRight, CircleHelp, Cloud,
@@ -85,9 +85,38 @@ export default function Home() {
   const [progress, setProgress] = useState(0);
   const [notice, setNotice] = useState("");
   const [success, setSuccess] = useState(false);
+  const [analysisJobId, setAnalysisJobId] = useState<string | null>(null);
+  const [analysisState, setAnalysisState] = useState<string>("");
+  const [killEvents, setKillEvents] = useState<Array<{id:number;round:number;tick:number;attacker:string;victim:string;weapon:string;headshot:boolean}>>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const t = translations[lang];
+
+  useEffect(() => {
+    if (!analysisJobId) return;
+    let stopped = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const response = await fetch("/api/demo/analyze?jobId=" + encodeURIComponent(analysisJobId), { cache: "no-store" });
+        const data = await response.json();
+        if (stopped) return;
+        if (!response.ok) throw new Error(data.error || "Не удалось получить статус анализа.");
+        setAnalysisState(data.status || "processing");
+        if (data.status === "completed") {
+          setKillEvents(Array.isArray(data.result?.kills) ? data.result.kills : []);
+          setNotice("Анализ завершён. Найдено убийств: " + (data.result?.killCount ?? 0) + ". Видеоролик пока не создан.");
+          return;
+        }
+        if (data.status === "failed") { setNotice("Ошибка анализа: " + (data.error || "неизвестная ошибка")); return; }
+        timer = setTimeout(poll, 3000);
+      } catch (error) {
+        if (!stopped) { setNotice(error instanceof Error ? error.message : "Ошибка связи с анализатором."); timer = setTimeout(poll, 5000); }
+      }
+    };
+    poll();
+    return () => { stopped = true; if (timer) clearTimeout(timer); };
+  }, [analysisJobId]);
 
   const isSupported = (name: string) => /\.(dem|gz|zst|bz2)$/i.test(name);
 
@@ -129,7 +158,16 @@ export default function Home() {
       });
       setProgress(100);
       setSuccess(true);
-      setNotice(t.savedNoAnalysis + " " + blob.pathname);
+      setNotice("Файл сохранён. Запускаю анализ CS2-демо…");
+      const analysisResponse = await fetch("/api/demo/analyze", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pathname: blob.pathname, filename: file.name })
+      });
+      const analysisData = await analysisResponse.json().catch(() => ({}));
+      if (!analysisResponse.ok) throw new Error("Файл сохранён, но анализ не запустился: " + (analysisData.error || analysisResponse.status));
+      setAnalysisJobId(analysisData.jobId);
+      setAnalysisState(analysisData.status || "queued");
+      setNotice("Файл сохранён. Анализ матча запущен — результаты обновляются автоматически.");
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {
         setNotice("Загрузка отменена.");
@@ -152,6 +190,9 @@ export default function Home() {
     setNotice("");
     setProgress(0);
     setSuccess(false);
+    setAnalysisJobId(null);
+    setAnalysisState("");
+    setKillEvents([]);
     if (inputRef.current) inputRef.current.value = "";
   };
 
@@ -240,6 +281,8 @@ export default function Home() {
             )}
             {busy && <div className="uploadProgress"><div><span>{t.uploading}</span><b>{progress}%</b></div><div className="progressTrack"><i style={{width: progress + "%"}}/></div></div>}
             {notice && <div className={success ? "uploadNotice successNotice" : "uploadNotice"}>{success ? <Check size={18}/> : <CircleHelp size={18}/>}<span>{notice}</span></div>}
+            {analysisJobId && <div className="uploadNotice"><Activity size={18}/><span>Анализатор: {analysisState || "queued"}. Результаты обновляются автоматически.</span></div>}
+            {killEvents.length > 0 && <div className="analysisResults"><h3>Найденные убийства · {killEvents.length}</h3>{killEvents.slice(0, 100).map((event) => <div className="killRow" key={event.id}><b>Раунд {event.round}</b><span>{event.attacker} → {event.victim}</span><small>{event.weapon}{event.headshot ? " · HEADSHOT" : ""} · tick {event.tick}</small></div>)}<p>Это события из демо, а не видеоклипы. Просмотр полного матча и экспорт MP4 ещё не подключены.</p></div>}
             <div className="sheetBottom">
               <button className="cancelButton" onClick={busy ? cancelUpload : closeModal}>{busy ? "Остановить" : t.cancel}</button>
               <button className="confirmUpload" onClick={startUpload} disabled={busy || (tab === "file" && !file)}>{busy ? <LoaderCircle className="spin" size={19}/> : <Upload size={18}/>} {busy ? t.uploading : t.upload}</button>
