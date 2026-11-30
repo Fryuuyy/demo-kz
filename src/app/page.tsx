@@ -88,6 +88,9 @@ export default function Home() {
   const [analysisJobId, setAnalysisJobId] = useState<string | null>(null);
   const [analysisState, setAnalysisState] = useState<string>("");
   const [killEvents, setKillEvents] = useState<Array<{id:number;round:number;tick:number;attacker:string;victim:string;weapon:string;headshot:boolean}>>([]);
+  const [matchMeta, setMatchMeta] = useState<{map:string|null;server:string|null;playerCount:number}|null>(null);
+  const [headshotRate, setHeadshotRate] = useState<number>(0);
+  const [multiKills, setMultiKills] = useState<Array<{round:number;player:string;count:number;type:string}>>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
   const t = translations[lang];
@@ -105,6 +108,9 @@ export default function Home() {
         setAnalysisState(data.status || "processing");
         if (data.status === "completed") {
           setKillEvents(Array.isArray(data.result?.kills) ? data.result.kills : []);
+          setMatchMeta(data.result?.match || null);
+          setHeadshotRate(Number(data.result?.headshotRate || 0));
+          setMultiKills(Array.isArray(data.result?.multikills) ? data.result.multikills : []);
           setNotice("Анализ завершён. Найдено убийств: " + (data.result?.killCount ?? 0) + ". Видеоролик пока не создан.");
           return;
         }
@@ -193,6 +199,9 @@ export default function Home() {
     setAnalysisJobId(null);
     setAnalysisState("");
     setKillEvents([]);
+    setMatchMeta(null);
+    setHeadshotRate(0);
+    setMultiKills([]);
     if (inputRef.current) inputRef.current.value = "";
   };
 
@@ -282,7 +291,7 @@ export default function Home() {
             {busy && <div className="uploadProgress"><div><span>{t.uploading}</span><b>{progress}%</b></div><div className="progressTrack"><i style={{width: progress + "%"}}/></div></div>}
             {notice && <div className={success ? "uploadNotice successNotice" : "uploadNotice"}>{success ? <Check size={18}/> : <CircleHelp size={18}/>}<span>{notice}</span></div>}
             {analysisJobId && <div className="uploadNotice"><Activity size={18}/><span>Анализатор: {analysisState || "queued"}. Результаты обновляются автоматически.</span></div>}
-            {killEvents.length > 0 && <div className="analysisResults"><h3>Найденные убийства · {killEvents.length}</h3>{killEvents.slice(0, 100).map((event) => <div className="killRow" key={event.id}><b>Раунд {event.round}</b><span>{event.attacker} → {event.victim}</span><small>{event.weapon}{event.headshot ? " · HEADSHOT" : ""} · tick {event.tick}</small></div>)}<p>Это события из демо, а не видеоклипы. Просмотр полного матча и экспорт MP4 ещё не подключены.</p></div>}
+            {killEvents.length > 0 && <div className="analysisResults"><h3>Результаты анализа CS2</h3>{matchMeta && <div className="analysisSummary"><span>Карта: <b>{matchMeta.map || "не определена"}</b></span><span>Игроков: <b>{matchMeta.playerCount}</b></span><span>Headshot rate: <b>{headshotRate}%</b></span></div>}<h4>Мультикиллы · {multiKills.length}</h4>{multiKills.map((item,index)=><div className="killRow" key={item.round+":"+item.player+":"+index}><b>Раунд {item.round}</b><span>{item.player} · {item.type}</span><small>{item.count} убийств</small></div>)}<h4>Убийства · {killEvents.length}</h4>{killEvents.slice(0, 150).map((event) => <div className="killRow" key={event.id}><b>Раунд {event.round}</b><span>{event.attacker} → {event.victim}</span><small>{event.weapon}{event.headshot ? " · HEADSHOT" : ""} · tick {event.tick}</small></div>)}<p>Данные извлечены из демо. Видео POV, звук и MP4 пока не сгенерированы.</p></div>}
             <div className="sheetBottom">
               <button className="cancelButton" onClick={busy ? cancelUpload : closeModal}>{busy ? "Остановить" : t.cancel}</button>
               <button className="confirmUpload" onClick={startUpload} disabled={busy || (tab === "file" && !file)}>{busy ? <LoaderCircle className="spin" size={19}/> : <Upload size={18}/>} {busy ? t.uploading : t.upload}</button>
