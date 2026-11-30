@@ -79,3 +79,8 @@ button,input{font:inherit}button{cursor:pointer}button:disabled{opacity:.55;curs
 .killRow{display:grid;grid-template-columns:74px 1fr;gap:4px 10px;padding:10px 0;border-top:1px solid #39393f;font-size:12px}
 .killRow b{color:#ff8a5b}.killRow span{font-weight:650}.killRow small{grid-column:2;color:#a6a6ae}
 .analysisResults p{font-size:11px;line-height:1.55;color:#a5a5ad;margin:12px 0 0}
+
+.analysisSummary{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
+.analysisSummary span{padding:7px 9px;border-radius:8px;background:#303036;color:#bcbcc5;font-size:11px}
+.analysisSummary b{color:#fff}
+.analysisResults h4{margin:16px 0 6px;font-size:12px;color:#b9b9c2;text-transform:uppercase;letter-spacing:.06em}
